@@ -60,7 +60,7 @@ export async function handleAutopost(interaction, { store, poster, source, inter
       await store.set(guildId, category, channel.id);
       const { label, online } = CATEGORIES[category];
       const files = await source.listFiles(category);
-      const empty = files.length === 0 && !(source.contact && online.length);
+      const empty = files.length === 0 && !online;
       return `✅ **${label}** → ${channel}, ${poster.count} images toutes les ${intervalMinutes} min.${
         empty ? `\n⚠️ Le dossier \`images/${category}\` est vide : ajoute des images dedans.` : ''
       }`;

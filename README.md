@@ -16,24 +16,24 @@ Il faut [Node.js](https://nodejs.org) 22.12 ou plus récent.
    ```
 
 4. Colle le token dans `.env`.
-5. Mets tes images dans les dossiers ci-dessous, puis lance `npm start`.
+5. Lance `npm start`. Le bot trouve ses images tout seul.
 
 ## Images
 
-| Dossier | Contenu |
-| --- | --- |
-| `images/pfp-femme`, `images/pfp-homme` | Photos de profil |
-| `images/gif-femme`, `images/gif-homme` | GIFs de profil |
-| `images/banniere`, `images/banniere-gif` | Bannières |
+Quand le dossier d'une catégorie est vide, le bot va chercher des images anime en ligne, sans clé API. Dès que tu y mets tes propres fichiers, il n'utilise plus qu'eux.
 
-- Formats : PNG, JPG, WEBP, GIF, 10 Mo maximum par fichier.
-- Tu peux ajouter des images sans redémarrer le bot.
-- Toutes les images d'un dossier passent avant qu'une seule ne revienne.
-- Tes images ne sont pas envoyées sur GitHub.
+| Catégorie | Dossier | API utilisée si le dossier est vide |
+| --- | --- | --- |
+| PFP femme, PFP homme | `images/pfp-femme`, `images/pfp-homme` | [Wallhaven](https://wallhaven.cc) |
+| GIF femme, GIF homme | `images/gif-femme`, `images/gif-homme` | [PurrBot](https://docs.purrbot.site/api/) (réactions anime, non triées par genre) |
+| Bannière | `images/banniere` | [Wallhaven](https://wallhaven.cc) |
+| Bannière GIF | `images/banniere-gif` | Aucune : ajoute tes fichiers |
 
-En option, `NEKOS_CONTACT` active les images anime de [nekos.best](https://nekos.best) pour `pfp-femme` et `pfp-homme` quand leur dossier est vide. Usage non commercial uniquement.
+- Seul le contenu classé tout public par Wallhaven est demandé. Le tri est fait par le site : une erreur de classement reste possible.
+- Tes fichiers : PNG, JPG, WEBP ou GIF, 10 Mo maximum. Tu peux en ajouter sans redémarrer le bot. Git les ignore.
+- Le bot évite de reposter la même image tant qu'il en trouve de nouvelles.
 
-N'utilise que des images que tu as le droit de publier. Évite les photos de personnes qui n'ont pas donné leur accord.
+Les images en ligne appartiennent à leurs auteurs ; le bot indique le site d'origine. N'utilise que des images que tu as le droit de publier, et évite les photos de personnes qui n'ont pas donné leur accord.
 
 ## Commandes
 

@@ -2,27 +2,29 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { AttachmentBuilder, EmbedBuilder, RESTJSONErrorCodes } from 'discord.js';
 import { CATEGORIES } from './images.js';
+import { download } from './online.js';
 
 const COLOR = 0x7b5cff;
 
-export function buildMessage(image, category) {
+/** `data` : contenu téléchargé, pour une image venant d'une API. */
+export function buildMessage(image, category, data) {
   const embed = new EmbedBuilder().setColor(COLOR).setTimestamp();
   const footer = [CATEGORIES[category].label, image.credit].filter(Boolean).join(' • ');
   embed.setFooter({ text: footer.slice(0, 2048) });
-  if (image.url) return { embeds: [embed.setImage(image.url)] };
+  if (image.page) embed.setAuthor({ name: 'Voir la source', url: image.page });
   // Nom neutre : le nom d'origine peut contenir des caractères refusés par Discord.
-  const name = `image${path.extname(image.file).toLowerCase()}`;
+  const name = `image${path.extname(image.file ?? new URL(image.url).pathname).toLowerCase()}`;
   return {
     embeds: [embed.setImage(`attachment://${name}`)],
-    files: [new AttachmentBuilder(image.file, { name })],
+    files: [new AttachmentBuilder(data ?? image.file, { name })],
   };
 }
 
 export class Poster {
   #busy = new Set();
 
-  constructor({ store, source, getChannel, count = 10, delayMs = 1500 }) {
-    Object.assign(this, { store, source, getChannel, count, delayMs });
+  constructor({ store, source, getChannel, count = 10, delayMs = 1500, downloadFn = download }) {
+    Object.assign(this, { store, source, getChannel, count, delayMs, downloadFn });
   }
 
   /** Envoie une série dans tous les salons réglés. */
@@ -49,7 +51,16 @@ export class Poster {
         // Arrêt immédiat si la catégorie a été retirée ou déplacée entre-temps.
         if (this.store.guild(guildId)[category] !== channelId) break;
         if (sent > 0) await sleep(this.delayMs);
-        await channel.send(buildMessage(image, category));
+        let data;
+        if (image.url) {
+          try {
+            data = await this.downloadFn(image.url);
+          } catch (error) {
+            console.warn(`[${category}] image ignorée :`, error.message);
+            continue;
+          }
+        }
+        await channel.send(buildMessage(image, category, data));
         sent++;
       }
     } catch (error) {

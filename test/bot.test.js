@@ -5,6 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { autopost, handleAutopost } from '../src/commands.js';
 import { ImageSource } from '../src/images.js';
+import { download } from '../src/online.js';
 import { Poster } from '../src/poster.js';
 import { Store } from '../src/store.js';
 
@@ -52,18 +53,51 @@ test('un petit dossier envoie seulement ce qu\'il a', async (t) => {
   assert.equal((await source.pick('banniere', 10)).length, 3);
 });
 
-test('l\'API en ligne ne sert que si un contact est donné', async (t) => {
+test('un dossier vide utilise l\'API, sans répéter ni garder les images refusées', async (t) => {
   const { root } = await setup(t);
-  const calls = [];
-  const fetchFn = async (url, init) => {
-    calls.push([url, init.headers['User-Agent']]);
-    return { ok: true, json: async () => ({ results: [{ url: 'https://x/a.png', artist_name: 'A' }] }) };
+  const item = (n, extra) => ({ path: `https://x/${n}.png`, url: `https://p/${n}`, purity: 'sfw', file_size: 9, ...extra });
+  const data = [item(1), item(1), item(2), item(3), item(4, { purity: 'nsfw' }), item(5, { file_size: 2e7 })];
+  const urls = [];
+  const fetchFn = async (url) => {
+    urls.push(new URL(url));
+    return { ok: true, json: async () => ({ data }) };
   };
-  assert.deepEqual(await new ImageSource({ root, fetchFn }).pick('pfp-femme', 10), []);
-  assert.equal(calls.length, 0);
-  const online = new ImageSource({ root, fetchFn, contact: 'moi' });
-  assert.deepEqual(await online.pick('pfp-femme', 10), [{ url: 'https://x/a.png', credit: 'A' }]);
-  assert.deepEqual(calls, [['https://nekos.best/api/v2/waifu?amount=10', 'DiscordPfpBot (moi)']]);
+  const source = new ImageSource({ root, fetchFn });
+  const first = await source.pick('pfp-femme', 2);
+  const [next] = await source.pick('pfp-femme', 2);
+  assert.deepEqual(
+    [...first, next].map((i) => i.url).sort(),
+    ['https://x/1.png', 'https://x/2.png', 'https://x/3.png'],
+  );
+  assert.equal(urls[0].searchParams.get('purity'), '100');
+  assert.deepEqual(await source.pick('banniere-gif', 10), []);
+  assert.equal(urls.length, 2);
+});
+
+test('une image impossible à télécharger est sautée', async (t) => {
+  const { store } = await setup(t);
+  const images = [1, 2, 3].map((n) => ({ url: `https://x/${n}.gif`, page: 'https://x/p', credit: 'x' }));
+  const messages = [];
+  const poster = new Poster({
+    store,
+    source: { pick: async () => images },
+    getChannel: async () => ({ send: async (message) => messages.push(message) }),
+    delayMs: 1,
+    downloadFn: async (url) => {
+      if (url.includes('2')) throw new Error('404');
+      return Buffer.from('gif');
+    },
+  });
+  assert.equal(await poster.post(target), 2);
+  assert.equal(messages[0].files[0].name, 'image.gif');
+});
+
+test('download refuse ce qui n\'est pas une image ou est trop lourd', async () => {
+  const reply = (type, length) => async () =>
+    new Response('x', { headers: { 'content-type': type, 'content-length': length } });
+  assert.equal((await download('https://x/a', reply('image/png', '1'))).toString(), 'x');
+  await assert.rejects(download('https://x/a', reply('text/html', '1')), /pas une image/);
+  await assert.rejects(download('https://x/a', reply('image/png', '99999999')), /10 Mo/);
 });
 
 test('les réglages survivent à un redémarrage, un salon supprimé est retiré', async (t) => {
@@ -94,7 +128,7 @@ test('commandes set, status et remove', async (t) => {
         guild: { members: { me: {} } },
         options: {
           getSubcommand: () => sub,
-          getString: () => 'pfp-homme',
+          getString: () => 'banniere-gif',
           getChannel: () => ({ id: '42', permissionsFor: () => ({ has: () => allowed }) }),
         },
       },
@@ -102,7 +136,7 @@ test('commandes set, status et remove', async (t) => {
     );
   assert.match(await run('set', false), /Il me faut/);
   assert.match(await run('set'), /10 images toutes les 10 min[^]*est vide/);
-  assert.match(await run('status'), /PFP homme\*\* : <#42>/);
+  assert.match(await run('status'), /Bannière GIF\*\* : <#42>/);
   assert.match(await run('remove'), /arrêté/);
   assert.match(await run('remove'), /pas réglée/);
 });

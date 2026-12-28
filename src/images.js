@@ -1,33 +1,43 @@
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { MAX_BYTES, purrbot, shuffle, wallhaven } from './online.js';
 
-/** Catégories du bot. `online` : sources nekos.best si le dossier est vide. */
+// Wallhaven classe en « tout public » des images parfois suggestives : on les écarte.
+const NOT =
+  '-loli -underwear -swimwear -bikini -cleavage -ass -leotard -bunnysuit -stockings -thighs -"thigh-highs" -"bare shoulders"';
+
+/** Catégories du bot. `online` : API utilisée quand le dossier est vide. */
 export const CATEGORIES = {
-  'pfp-femme': { label: 'PFP femme', online: ['waifu'] },
-  'pfp-homme': { label: 'PFP homme', online: ['husbando'] },
-  'gif-femme': { label: 'GIF femme', online: [] },
-  'gif-homme': { label: 'GIF homme', online: [] },
-  banniere: { label: 'Bannière', online: [] },
-  'banniere-gif': { label: 'Bannière GIF', online: [] },
+  'pfp-femme': {
+    label: 'PFP femme',
+    online: wallhaven({ query: `"anime girls" ${NOT}`, ratios: '1x1' }),
+  },
+  'pfp-homme': {
+    label: 'PFP homme',
+    online: wallhaven({ query: `"anime boys" ${NOT}`, ratios: '1x1' }),
+  },
+  'gif-femme': { label: 'GIF femme', online: purrbot() },
+  'gif-homme': { label: 'GIF homme', online: purrbot() },
+  banniere: { label: 'Bannière', online: wallhaven({ query: NOT, ratios: '21x9,32x9,48x9' }) },
+  'banniere-gif': { label: 'Bannière GIF', online: null },
 };
 
+const MAX_RECENT = 1000;
 const EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
-const MAX_BYTES = 10 * 1024 * 1024; // limite d'envoi de Discord pour un bot
 
 export class ImageSource {
   #recent = new Map();
 
-  constructor({ root, contact = '', fetchFn = fetch }) {
-    Object.assign(this, { root, contact, fetchFn });
+  constructor({ root, fetchFn = fetch }) {
+    Object.assign(this, { root, fetchFn });
   }
 
-  /** Renvoie au plus `count` images : { file } ou { url, credit }. */
+  /** Renvoie au plus `count` images : { file } ou { url, page, credit }. */
   async pick(category, count, key = category) {
     const files = await this.listFiles(category);
     if (files.length > 0) return this.#pickFiles(files, count, key);
     const { online } = CATEGORIES[category];
-    if (!this.contact || online.length === 0) return [];
-    return this.#pickOnline(online[Math.floor(Math.random() * online.length)], count);
+    return online ? this.#pickOnline(online, count, key) : [];
   }
 
   async listFiles(category) {
@@ -66,25 +76,20 @@ export class ImageSource {
     return picked.map((file) => ({ file }));
   }
 
-  async #pickOnline(endpoint, count) {
-    const response = await this.fetchFn(
-      `https://nekos.best/api/v2/${endpoint}?amount=${Math.min(count, 20)}`,
-      {
-        headers: { 'User-Agent': `DiscordPfpBot (${this.contact})` },
-        signal: AbortSignal.timeout(15_000),
-      },
-    );
-    if (!response.ok) throw new Error(`nekos.best a répondu ${response.status}`);
-    const { results } = await response.json();
-    return results.map((item) => ({ url: item.url, credit: item.artist_name || item.anime_name }));
+  // Écarte les images déjà envoyées, sauf s'il n'y en a plus assez de nouvelles.
+  async #pickOnline(online, count, key) {
+    const seen = this.#recent.get(key) ?? new Set();
+    const images = await online(this.fetchFn);
+    const found = shuffle([...new Map(images.map((image) => [image.url, image])).values()]);
+    const fresh = found.filter((image) => !seen.has(image.url));
+    const old = found.filter((image) => seen.has(image.url));
+    const picked = [...fresh, ...old].slice(0, count);
+    for (const { url } of picked) seen.add(url);
+    for (const url of seen) {
+      if (seen.size <= MAX_RECENT) break;
+      seen.delete(url);
+    }
+    this.#recent.set(key, seen);
+    return picked;
   }
-}
-
-function shuffle(list) {
-  const copy = [...list];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
 }

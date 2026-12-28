@@ -1,6 +1,6 @@
 {
   "name": "discord-pfp-bot",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Bot Discord qui poste automatiquement des photos de profil, GIFs et bannières dans tes salons.",
   "type": "module",
   "main": "src/index.js",

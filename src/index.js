@@ -24,10 +24,7 @@ const count = readNumber('IMAGES_PER_POST', 10, 1, 20);
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 const store = await new Store(path.join(ROOT, 'data', 'config.json')).load();
-const source = new ImageSource({
-  root: path.join(ROOT, 'images'),
-  contact: process.env.NEKOS_CONTACT?.trim(),
-});
+const source = new ImageSource({ root: path.join(ROOT, 'images') });
 const poster = new Poster({
   store,
   source,
